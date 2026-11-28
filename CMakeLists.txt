@@ -8,6 +8,7 @@ option(BUILD_YARA "Build the PanoptesYara extension (gRPC)" ON)
 option(BUILD_SCANNER "Build PanoptesScan and PanoptesScanCLI (gRPC, nlohmann-json)" ON)
 option(BUILD_LINTER "Build PanoptesLinter (nlohmann-json)" ON)
 option(BUILD_HOOK "Build the x64 and x86 hook DLLs (Detours)" ON)
+option(BUILD_AMSI "Build the x64 and x86 AMSI provider DLLs (Windows SDK only)" ON)
 option(BUILD_DETECTOR "Build PanoptesDetector, the behavioral rule engine (needs Go)" ON)
 # Off by default: ONNX Runtime builds from source the first time, which takes a long while. It
 # has its own vcpkg manifest (src/extensibility/PanoptesML), so it is not in the features below
@@ -94,6 +95,9 @@ endif()
 if(BUILD_HOOK)
     add_subdirectory(src/hook)
 endif()
+if(BUILD_AMSI)
+    add_subdirectory(src/amsi)
+endif()
 if(BUILD_LINTER)
     add_subdirectory(src/linter)
 endif()
@@ -132,6 +136,10 @@ if(BUILD_DRIVER AND BUILD_SERVICE AND BUILD_CONTAINER AND BUILD_YARA AND BUILD_S
     # The service starts the detector when it is next to it; packages without it still run
     if(BUILD_DETECTOR)
         add_dependencies(TargetPackage PanoptesDetector)
+    endif()
+    # The AMSI provider DLLs are packaged (and registered by install.ps1) when they are built
+    if(BUILD_AMSI)
+        add_dependencies(TargetPackage PanoptesAmsix64 PanoptesAmsix86 Test_PanoptesAmsix64)
     endif()
     # PanoptesML (and its model) is packaged when it is built
     if(BUILD_ML)

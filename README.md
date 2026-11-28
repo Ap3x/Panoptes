@@ -17,6 +17,7 @@ Panoptes is an Endpoint Detection and Response (EDR) system designed for educati
 - Kernel driver with process, image load and file system minifilter callbacks ([details](src/driver/README.md))
 - Kernel-level DLL injection using a kernel Asynchronous Procedure Call (kAPC)
 - Userland ntdll hooks for code injection and process tampering techniques ([details](src/hook/README.md))
+- AMSI provider that logs every PowerShell, JScript and VBScript scan with its content and metadata, and blocks the Panoptes test sample ([details](src/amsi/README.md))
 - Behavioral detection: a Go rule engine matches sequences of events (injection, process hollowing, tampering, suspicious command lines and 187 LOLBAS techniques) as they stream from the service, and can kill or quarantine the process ([details](src/detector/README.md))
 - Static analysis using Yara-X with custom rules, and Authenticode signature verification using WinVerifyTrust ([details](src/extensibility/README.md))
 - Machine-learning static analysis (optional, `BUILD_ML`): PanoptesML scores PE files with a neural network trained on [EMBER2024](https://huggingface.co/datasets/joyce8/EMBER2024), run with ONNX Runtime. The model is encrypted inside the DLL, and the Go tools to train, evaluate and test it are included ([details](src/extensibility/README.md#panoptesml))
@@ -46,6 +47,7 @@ The driver and the hook DLL only produce events; `PanoptesService` does all of t
 |-----------|------|
 | [Kernel driver](src/driver/README.md) (`Panoptes.sys`) | Process, image load and file system minifilter callbacks. Injects the hook DLL into new processes. |
 | [Hook DLL](src/hook/README.md) (`PanoptesDLLx64.dll`, `PanoptesDLLx86.dll`) | Hooks ntdll inside each injected process to catch code injection and process tampering. |
+| [AMSI provider](src/amsi/README.md) (`PanoptesAmsix64.dll`, `PanoptesAmsix86.dll`) | A registered AMSI provider: sees every buffer PowerShell, WSH and other AMSI hosts scan, returns a verdict and reports each scan to the service. |
 | [`PanoptesService`](src/service/README.md) | Collects the driver's and the hooks' events, writes the log, queues scans, quarantines detections and shows tray notifications. Reads the [configuration](src/service/README.md#configuration). |
 | [`PanoptesDetector`](src/detector/README.md) | Matches behavioral rules (`rules\*.yaml`) against the event stream and reports detections to the service, which logs them, shows a notification and, with `EnforceDetectionActions`, kills or quarantines the process. The service starts it. |
 | [Containers](src/container/README.md) and [extensibility modules](src/extensibility/README.md) | Scan files for the service, each module in its own process. `PanoptesYara` is the core module; `PanoptesML` (optional) adds an ML verdict. Every file the service scans goes to each running module, and their results are stored together. |
@@ -56,6 +58,7 @@ The driver and the hook DLL only produce events; `PanoptesService` does all of t
 How the components talk:
 - **Driver to service:** the driver's device object, `\\.\Panoptes`. The service keeps `IOCTL_PANOPTES_GET_EVENT` requests pending and the driver completes them with events (inverted call). The service configures the driver through IOCTLs on the same device.
 - **Hook DLL to service:** ETW. Each injected process writes to the `Panoptes.Hook` TraceLogging provider, which the service consumes through a real-time session.
+- **AMSI provider to service:** ETW. Each AMSI host process writes to the `Panoptes.Amsi` TraceLogging provider, which the service enables in the same real-time session.
 - **Service, containers, scanners and detector:** gRPC (`proto/src/panoptes.proto`), on a port the service publishes in the registry. The detector subscribes to the service's events (`SubscribeEvents`) and sends back detections (`ReportDetection`); the service only accepts both from `PanoptesDetector.exe` in its own folder.
 
 Every event ends up in one log, `C:\ProgramData\Panoptes\Logs\pano.log`, one JSON object per line, including a `Detection` event for each detection and what the service did about it. The detector also keeps its own record, `detection.log`, with the events that matched. Both rotate at 5 MB. Created and modified PE files are scanned once their writes settle.

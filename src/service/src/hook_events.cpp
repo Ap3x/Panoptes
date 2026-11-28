@@ -33,6 +33,15 @@ static const GUID HookProviderGuid =
 // Matches HOOK_KEYWORD_DETECTION in src/hook/include/hook_trace.hpp
 #define HOOK_KEYWORD_DETECTION 0x1
 
+// The AMSI provider DLL's TraceLogging provider, "Panoptes.Amsi". Must match the GUID in
+// src/amsi/src/amsi_trace.cpp. It shares this session: like the hook DLL it runs inside other
+// processes and only produces events. Clean scans are informational, so it is enabled at that
+// level; the keyword matches AMSI_KEYWORD_SCAN in src/amsi/include/amsi_trace.hpp
+// {521C923C-32B7-4B05-A149-9540D657489A}
+static const GUID AmsiProviderGuid =
+	{ 0x521c923c, 0x32b7, 0x4b05, { 0xa1, 0x49, 0x95, 0x40, 0xd6, 0x57, 0x48, 0x9a } };
+#define AMSI_KEYWORD_SCAN 0x1
+
 // How often the session's loss counters are checked
 #define HOOK_LOSS_CHECK_MS 5000
 
@@ -165,7 +174,9 @@ static FILETIME ToFileTime(const LARGE_INTEGER &timestamp)
 // in even though the payload is written by code inside that (untrusted) process
 static void WINAPI OnHookEvent(PEVENT_RECORD record)
 {
-	if (!IsEqualGUID(record->EventHeader.ProviderId, HookProviderGuid))
+	const bool fromHook = IsEqualGUID(record->EventHeader.ProviderId, HookProviderGuid);
+	const bool fromAmsi = IsEqualGUID(record->EventHeader.ProviderId, AmsiProviderGuid);
+	if (!fromHook && !fromAmsi)
 	{
 		return;
 	}
@@ -186,14 +197,14 @@ static void WINAPI OnHookEvent(PEVENT_RECORD record)
 	ULONG nameOffset = info->EventNameOffset != 0 ? info->EventNameOffset : info->TaskNameOffset;
 	std::string eventName = nameOffset != 0
 		? ToString((PCWSTR)(infoBuffer.data() + nameOffset))
-		: "HookEvent";
+		: (fromAmsi ? "AmsiEvent" : "HookEvent");
 
 	DWORD processId = record->EventHeader.ProcessId;
 	FILETIME eventTime = ToFileTime(record->EventHeader.TimeStamp);
 
 	nlohmann::ordered_json event;
 	event["Event"] = eventName;
-	event["Source"] = "Hook";
+	event["Source"] = fromAmsi ? "Amsi" : "Hook";
 	event["PID"] = processId;
 	event["TID"] = record->EventHeader.ThreadId;
 	event["Image"] = ResolveProcessImage(processId, eventTime);
@@ -352,6 +363,16 @@ ERRORCODE StartHookEvents()
 	if (status != ERROR_SUCCESS)
 	{
 		std::cerr << "Failed to enable the hook event provider. Error code: " << status << std::endl;
+		StopHookEvents();
+		return WINDOWS_ERR;
+	}
+
+	// AMSI scans from the Panoptes AMSI provider (src/amsi), when it is registered
+	status = EnableTraceEx2(g_SessionHandle, &AmsiProviderGuid, EVENT_CONTROL_CODE_ENABLE_PROVIDER,
+		TRACE_LEVEL_INFORMATION, AMSI_KEYWORD_SCAN, 0, 0, NULL);
+	if (status != ERROR_SUCCESS)
+	{
+		std::cerr << "Failed to enable the AMSI event provider. Error code: " << status << std::endl;
 		StopHookEvents();
 		return WINDOWS_ERR;
 	}

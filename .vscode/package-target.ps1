@@ -121,6 +121,20 @@ if (Test-Path (Join-Path $BuildDir 'ext\PanoptesML.dll')) {
     }
 }
 
+# The AMSI provider is optional (BUILD_AMSI). Its DLLs go next to the hook DLLs, and install.ps1
+# registers them; its test goes with the hook tests when those are packaged
+foreach ($dll in 'PanoptesAmsix64.dll', 'PanoptesAmsix86.dll') {
+    if (Test-Path (Join-Path $BuildDir $dll)) {
+        $layout['Program Files\Panoptes'] += @($dll)
+    }
+}
+foreach ($test in 'tests\Test_PanoptesAmsix64.exe', 'tests\Test_PanoptesAmsix86.exe') {
+    if (Test-Path (Join-Path $BuildDir $test)) {
+        if (-not $layout.Contains('Program Files\Panoptes\tests')) { $layout['Program Files\Panoptes\tests'] = @() }
+        $layout['Program Files\Panoptes\tests'] += @($test)
+    }
+}
+
 # Only clear a folder this script created, never an arbitrary path passed as -OutDir
 if (Test-Path $OutDir) {
     if (-not (Test-Path (Join-Path $OutDir $marker))) {
@@ -318,6 +332,26 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 sc.exe start Panoptes
+
+# The AMSI provider: each DLL is registered with the regsvr32 of its own bitness, which writes
+# HKLM\SOFTWARE\Microsoft\AMSI\Providers in that registry view. AMSI hosts started from now on
+# load it; already running ones keep the providers they had
+$amsiRegistrations = @(
+    @{ Dll = 'PanoptesAmsix64.dll'; Regsvr = "$env:windir\System32\regsvr32.exe" },
+    @{ Dll = 'PanoptesAmsix86.dll'; Regsvr = "$env:windir\SysWOW64\regsvr32.exe" }
+)
+foreach ($registration in $amsiRegistrations) {
+    $dll = Join-Path $hookDir $registration.Dll
+    if (Test-Path $dll) {
+        $regsvr = Start-Process $registration.Regsvr -ArgumentList '/s', "`"$dll`"" -Wait -PassThru
+        if ($regsvr.ExitCode -eq 0) {
+            Write-Host "Registered the AMSI provider $dll"
+        }
+        else {
+            Write-Host "Registering the AMSI provider $dll failed (exit code $($regsvr.ExitCode))" -ForegroundColor Yellow
+        }
+    }
+}
 
 Write-Host ''
 Write-Host 'Next, from an elevated prompt in the Panoptes folder:'

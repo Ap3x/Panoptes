@@ -1,0 +1,34 @@
+# Purpose: Behavioral rules over the AMSI provider's events (src/amsi). Each AMSI scan is
+#          logged as Event "AmsiScan" (Source "Amsi") with AppName, ContentName, Session,
+#          ContentSha256, Content (first 4096 characters), Indicators, Result and Verdict.
+# Target:  Windows 10 22H2 (build 19045). Lab use only. See injection.yaml for the rule syntax.
+
+# The provider returned AMSI_RESULT_DETECTED, so amsi.dll told the host to block the content
+# (PowerShell: "This script contains malicious content and has been blocked")
+- name: amsi_content_blocked
+  description: The Panoptes AMSI provider blocked script content
+  severity: high
+  action: alert
+  sequence:
+    - Event == "AmsiScan" && Verdict == "detected"
+
+# Content naming AMSI internals (AmsiUtils, amsiInitFailed, AmsiScanBuffer, amsiContext) or
+# well-known credential theft tooling. Reported only, unless AmsiBlockIndicators is set
+- name: amsi_tamper_or_offensive_content
+  description: Script content referenced AMSI internals or known offensive tooling
+  severity: medium
+  action: alert
+  sequence:
+    - Event == "AmsiScan" && Verdict == "indicator"
+
+# An AMSI bypass usually runs first in a session, then the real payload in the same session.
+# Both scans are still seen when the bypass patches amsi.dll in memory only after it is scanned
+- name: amsi_indicator_then_more_content
+  description: AMSI tampering content followed by further script content in the same AMSI session
+  severity: high
+  action: alert
+  by: Session
+  maxspan: 60s
+  sequence:
+    - Event == "AmsiScan" && Verdict == "indicator" && Session != "0x0"
+    - Event == "AmsiScan" && Verdict != "indicator"

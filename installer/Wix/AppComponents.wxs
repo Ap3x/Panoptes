@@ -20,6 +20,8 @@
       <File Source="PanoptesLinter.exe" />
       <File Source="PanoptesScan.exe" />
       <File Source="PanoptesScanCLI.exe" />
+      <!-- Records and packages telemetry bundles; finds the install folder as its parent -->
+      <File Source="PanoptesBundle.exe" />
     </ComponentGroup>
     <ComponentGroup Id="DriverComponents" Directory="DriverFolder">
       <File Source="Panoptes.sys" />

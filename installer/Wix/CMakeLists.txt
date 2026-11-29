@@ -113,6 +113,7 @@ set(PACKAGED_FILES)
 # The detector is built by Go (a custom target), so its outputs are named directly
 list(APPEND PACKAGED_TARGETS PanoptesDetector)
 list(APPEND PACKAGED_FILES "${CMAKE_SOURCE_DIR}/bin/$<CONFIG>/PanoptesDetector.exe")
+list(APPEND PACKAGED_FILES "${CMAKE_SOURCE_DIR}/bin/$<CONFIG>/PanoptesBundle.exe")
 foreach(RULE_FILE ${DETECTOR_RULE_FILES})
     get_filename_component(RULE_NAME ${RULE_FILE} NAME)
     list(APPEND PACKAGED_FILES "${CMAKE_SOURCE_DIR}/bin/$<CONFIG>/rules/${RULE_NAME}")

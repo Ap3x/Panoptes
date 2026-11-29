@@ -14,6 +14,7 @@ src/pb/                 generated from proto/src/panoptes.proto (go generate)
 rules/                  the shipped rules (*.yaml)
 test/                   tests of the shipped rules; also a place for sample logs to replay
 tools/lolbas/           generator for rules/lolbas.yaml
+tools/bundle/           PanoptesBundle: record, package and replay telemetry bundles (tools/bundle/README.md)
 ```
 
 Unit tests sit next to the code they test (`src/engine/engine_test.go`, `src/detectionlog_test.go`),
@@ -50,6 +51,21 @@ the same lines a live run would.
 
 Replay reads the file once and exits. Live mode does not read `pano.log` at all: it streams
 events from the service over `SubscribeEvents` and evaluates each one as it arrives.
+
+### Telemetry bundles
+
+To tune rules (or the driver) against a capture from another machine, record it there with
+`PanoptesBundle.exe record`, which writes one zip with the events, the live detections, the rules
+and configuration in use, and a manifest of the Panoptes and OS build, the capture window, the
+event schema and counts. Secrets are redacted. Replay it against your rules, compared with the
+detections recorded in the bundle:
+
+```powershell
+PanoptesBundle.exe record -note "what was run" -expect early_bird_apc -- C:\samples\test.exe   # on the target
+go run ./tools/bundle replay -rules rules panoptes-telemetry-20261129T140000Z.zip            # here
+```
+
+See [tools/bundle/README.md](tools/bundle/README.md).
 
 ## Detection log
 

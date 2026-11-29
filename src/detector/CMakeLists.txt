@@ -23,10 +23,15 @@ file(GLOB DETECTOR_RULES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/rules/*.
 # build prints nothing, so use a Debug build (or plain `go build`) to replay logs.
 set(DETECTOR_LDFLAGS "-ldflags=$<$<CONFIG:Release>:-H=windowsgui>")
 
+# PanoptesBundle (tools/bundle) records, packages and replays telemetry bundles for rule tuning.
+# It is always a console exe. It records the Panoptes version, and Go stamps the commit (buildvcs)
+set(BUNDLE_LDFLAGS "-ldflags=-X main.panoptesVersion=${Panoptes_VERSION}")
+
 # Always runs; go build is incremental, so an unchanged detector costs about a second. The rules
 # folder is recreated so a deleted rule does not linger in the build or the package
 add_custom_target(PanoptesDetector ALL
     COMMAND "${GO_EXECUTABLE}" build -trimpath ${DETECTOR_LDFLAGS} -o "${DETECTOR_OUT_DIR}/PanoptesDetector.exe" ./src
+    COMMAND "${GO_EXECUTABLE}" build -trimpath ${BUNDLE_LDFLAGS} -o "${DETECTOR_OUT_DIR}/PanoptesBundle.exe" ./tools/bundle
     COMMAND "${CMAKE_COMMAND}" -E rm -rf "${DETECTOR_OUT_DIR}/rules"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${DETECTOR_OUT_DIR}/rules"
     COMMAND "${CMAKE_COMMAND}" -E copy ${DETECTOR_RULES} "${DETECTOR_OUT_DIR}/rules"

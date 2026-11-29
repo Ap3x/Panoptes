@@ -100,6 +100,10 @@ if (Test-Path (Join-Path $BuildDir 'PanoptesDetector.exe')) {
         exit 1
     }
     $layout['Panoptes'] += @('PanoptesDetector.exe') + $rules
+    # Built by the same target; records telemetry bundles on the target (see src/detector/tools/bundle)
+    if (Test-Path (Join-Path $BuildDir 'PanoptesBundle.exe')) {
+        $layout['Panoptes'] += @('PanoptesBundle.exe')
+    }
 }
 else {
     Write-Host 'No PanoptesDetector.exe in the build (configure with BUILD_DETECTOR to include it); packaging without it.' -ForegroundColor Yellow

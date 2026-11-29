@@ -23,6 +23,7 @@ Panoptes is an Endpoint Detection and Response (EDR) system designed for educati
 - Fault-isolated scanning: each scanning module runs in its own container process
 - Persistent storage using RocksDB, so files already scanned are not scanned again
 - JSON (NDJSON) logs compatible with ELK, [HELK](https://github.com/Cyb3rWard0g/HELK), and other SIEM solutions, and a [terminal log viewer](tools/README.md)
+- Self-describing, redacted telemetry bundles (zip) to record a test on one machine and tune rules and detections against it on another ([details](src/detector/tools/bundle/README.md))
 - JSON configuration file with a built-in linter
 - Right-click context menu integration and a command-line interface for scanning
 - MSI installer for easy installation and removal
@@ -82,6 +83,12 @@ Every event ends up in one log, `C:\ProgramData\Panoptes\Logs\pano.log`, one JSO
   ```powershell
   cd src/detector
   go run ./src -rules rules -replay C:\ProgramData\Panoptes\Logs\pano.log
+  ```
+- Share a capture for rule and detection tuning: `tools\PanoptesBundle.exe record` (elevated, on a test machine) writes a zip with the events, the detections, the rules and configuration in use and a manifest of the Panoptes and OS build, capture window, event schema and counts, with secrets redacted. The developer replays it against their rules ([details](src/detector/tools/bundle/README.md)):
+  ```powershell
+  & "C:\Program Files\Panoptes\tools\PanoptesBundle.exe" record -note "what was run" -- C:\samples\test.exe
+  cd src/detector
+  go run ./tools/bundle replay -rules rules panoptes-telemetry-20261129T140000Z.zip
   ```
 - View logs in `C:\ProgramData\Panoptes\Logs`, or browse them by process with the [log viewer TUI](tools/README.md):
   ```powershell
